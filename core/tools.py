@@ -1,13 +1,17 @@
 import json
-from typing import Optional, Literal, List
-from mcp.types import CallToolResult, Tool, TextContent
-from mcp_client import MCPClient
+from typing import Any, List, Literal, Optional, cast
+
 from anthropic.types import Message, ToolResultBlockParam
+from mcp.types import CallToolResult, TextContent
+
+from mcp_client import MCPClient
 
 
 class ToolManager:
     @classmethod
-    async def get_all_tools(cls, clients: dict[str, MCPClient]) -> list[Tool]:
+    async def get_all_tools(
+        cls, clients: dict[str, MCPClient]
+    ) -> list[dict[str, Any]]:
         """Gets all tools from the provided clients."""
         tools = []
         for client in clients.values():
@@ -61,7 +65,7 @@ class ToolManager:
         for tool_request in tool_requests:
             tool_use_id = tool_request.id
             tool_name = tool_request.name
-            tool_input = tool_request.input
+            tool_input = cast(dict[str, Any], tool_request.input)
 
             client = await cls._find_client_with_tool(
                 list(clients.values()), tool_name
@@ -75,7 +79,7 @@ class ToolManager:
                 continue
 
             try:
-                tool_output: CallToolResult | None = await client.call_tool(
+                tool_output: CallToolResult = await client.call_tool(
                     tool_name, tool_input
                 )
                 items = []
@@ -98,9 +102,7 @@ class ToolManager:
                 tool_result_part = cls._build_tool_result_part(
                     tool_use_id,
                     json.dumps({"error": error_message}),
-                    "error"
-                    if tool_output and tool_output.isError
-                    else "success",
+                    "error",
                 )
 
             tool_result_blocks.append(tool_result_part)

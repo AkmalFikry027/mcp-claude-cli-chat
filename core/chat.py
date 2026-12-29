@@ -1,7 +1,8 @@
-from core.claude import Claude
-from mcp_client import MCPClient
-from core.tools import ToolManager
 from anthropic.types import MessageParam
+
+from core.claude import Claude
+from core.tools import ToolManager
+from mcp_client import MCPClient
 
 
 class Chat:
@@ -22,7 +23,7 @@ class Chat:
         await self._process_query(query)
 
         while True:
-            response = self.claude_service.chat(
+            response = await self.claude_service.chat(
                 messages=self.messages,
                 tools=await ToolManager.get_all_tools(self.clients),
             )
