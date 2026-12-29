@@ -1,4 +1,10 @@
+"""MCP server that exposes sample project documents."""
+
+import json
+
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.prompts import base
+from pydantic import Field
 
 mcp = FastMCP("DocumentMCP", log_level="ERROR")
 
@@ -12,68 +18,56 @@ docs = {
     "spec.txt": "These specifications define the technical requirements for the equipment.",
 }
 
-# TODO: Write a tool to read a doc
-# TODO: Write a tool to edit a doc
-# TODO: Write a resource to return all doc id's
-# TODO: Write a resource to return the contents of a particular doc
-# TODO: Write a prompt to rewrite a doc in markdown format
-# TODO: Write a prompt to summarize a doc
-
-from pydantic import Field
-from mcp.server.fastmap.prompt import base
-
-
 @mcp.tool(
     name="read_document",
-    description="Read the contents of a document by and return it as a string",
-
+    description="Read the contents of a document by its ID.",
 )
-
 def read_document(
-    doc_id: str = Field(..., description="The ID of the document to read")):
-    return docs.get(doc_id, "Document not found"
-                    
-):
+    doc_id: str = Field(..., description="The ID of the document to read."),
+) -> str:
+    """Return a document's contents or raise an error for an unknown ID."""
     if doc_id not in docs:
         raise ValueError(f"Document with ID '{doc_id}' not found.")
 
     return docs[doc_id]
 
 @mcp.tool(
-    name = "edit_document",
-    descrioption = "Edit the contents of a document and return the updated content",
+    name="edit_document",
+    description="Replace an exact piece of text in a document.",
 )
 def edit_document(
-    doc_id: str = Field(description="The ID of the document to edit"),
-    old_str: str = Field(description="The text to be replaced in the document," \
-    " the text replaced must match exactly, including case and punctuation and whitespace"),
-
-    new_content: str = Field(description="The new content for the document")
-):
+    doc_id: str = Field(..., description="The ID of the document to edit."),
+    old_text: str = Field(
+        ...,
+        description="The exact text to replace, including case and whitespace.",
+    ),
+    new_text: str = Field(..., description="The replacement text."),
+) -> str:
+    """Edit a document in memory and return its updated contents."""
     if doc_id not in docs:
         raise ValueError(f"Document with ID '{doc_id}' not found.")
 
-    if old_str not in docs[doc_id]:
-        raise ValueError(f"Text '{old_str}' not found in document '{doc_id}'.")
+    if old_text not in docs[doc_id]:
+        raise ValueError(f"Text was not found in document '{doc_id}'.")
 
-    docs[doc_id] = docs[doc_id].replace(old_str, new_content)
+    docs[doc_id] = docs[doc_id].replace(old_text, new_text)
     return docs[doc_id]
 
 
 @mcp.resource("docs://documents", mime_type="application/json")
-def list_documents():
-    return list(docs.keys())
+def list_documents() -> str:
+    """Return the available document IDs as JSON."""
+    return json.dumps(list(docs.keys()))
 
 
 @mcp.resource("docs://documents/{doc_id}", mime_type="text/plain")
 def fetch_document(doc_id: str) -> str:
-    if doc_id not in docs:
-        raise ValueError(f"Document with ID '{doc_id}' not found.")
-    return docs[doc_id]
+    """Return the contents of one document resource."""
+    return read_document(doc_id)
 
 @mcp.prompt(
-    name="format document",
-    description="Rewrite a document in markdown format"
+    name="format",
+    description="Rewrite a document in Markdown format.",
 )
 def format_document(
     doc_id: str = Field(..., description="The ID of the document to format")) -> list[base.Message]:
@@ -85,13 +79,13 @@ The id of the document to be formatted is '{doc_id}'. Please fetch the content o
 
 Add in header, billet points, and any other formatting that would make the document more readable and structured. Ensure that the output is in valid markdown syntax.   
     """
-    return [base.Message(role="system", content=prompt)]
+    return [base.Message(role="user", content=prompt)]
 
 
 
 @mcp.prompt(
-    name="summarize document",
-    description="Summarize the contents of a document"
+    name="summarize",
+    description="Summarize the contents of a document.",
 )
 def summarize_document(
     doc_id: str = Field(..., description="The ID of the document to summarize")) -> list[base.Message]:
@@ -101,7 +95,7 @@ You are a document summarization assistant. Your task is to provide a concise su
 
 The id of the document to be summarized is '{doc_id}'. Please fetch the content of this document and provide a concise summary.
     """
-    return [base.Message(role="system", content=prompt)]
+    return [base.Message(role="user", content=prompt)]
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")

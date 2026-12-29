@@ -1,16 +1,16 @@
 """Application entry point for the MCP Claude command-line chatbot."""
 
 import asyncio  # Provides the asynchronous event loop used by the application.
-import sys  # Reads optional MCP server script paths from command-line arguments.
 import os  # Reads configuration values from environment variables.
-from dotenv import load_dotenv  # Loads variables from the local .env file.
+import sys  # Reads optional MCP server script paths from command-line arguments.
 from contextlib import AsyncExitStack  # Cleans up all asynchronous connections safely.
 
-from mcp_client import MCPClient  # Wraps communication with MCP servers.
-from core.claude import Claude  # Provides access to the Anthropic Claude API.
+from dotenv import load_dotenv  # Loads variables from the local .env file.
 
-from core.cli_chat import CliChat  # Connects chat behavior to document features.
+from core.claude import Claude  # Provides access to the Anthropic Claude API.
 from core.cli import CliApp  # Provides the interactive terminal interface.
+from core.cli_chat import CliChat  # Connects chat behavior to document features.
+from mcp_client import MCPClient  # Wraps communication with MCP servers.
 
 # Load environment variables from .env before reading the application settings.
 load_dotenv()

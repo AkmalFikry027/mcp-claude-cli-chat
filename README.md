@@ -99,13 +99,21 @@ Commands will auto-complete when you press Tab.
 
 Edit the `mcp_server.py` file to add new documents to the `docs` dictionary.
 
-### Implementing MCP Features
+### MCP Features
 
-To fully implement the MCP features:
+The project currently includes:
 
-1. Complete the TODOs in `mcp_server.py`
-2. Implement the missing functionality in `mcp_client.py`
+- MCP tool discovery and execution
+- Document listing and document-content resources
+- Document reading and editing tools
+- `format` and `summarize` MCP prompts
+- `@document` context extraction in the CLI
+- `/format document` and `/summarize document` commands
 
-### Linting and Typing Check
+### Tests
 
-There are no lint or type checks implemented.
+Run the unit and MCP integration tests with:
+
+```bash
+uv run python -m unittest discover -s tests -v
+```

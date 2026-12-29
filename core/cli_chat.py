@@ -1,31 +1,51 @@
-from typing import List, Tuple
-from mcp.types import Prompt, PromptMessage
+import string
+from typing import Any, List, Literal, Protocol, Tuple
+
 from anthropic.types import MessageParam
+from mcp.types import Prompt, PromptMessage
 
 from core.chat import Chat
 from core.claude import Claude
 from mcp_client import MCPClient
 
 
+class DocumentClient(Protocol):
+    """MCP operations required by the document-focused chat interface."""
+
+    async def list_prompts(self) -> list[Prompt]: ...
+
+    async def read_resource(self, uri: str) -> Any: ...
+
+    async def get_prompt(
+        self, prompt_name: str, args: dict[str, str]
+    ) -> list[PromptMessage]: ...
+
+
 class CliChat(Chat):
     def __init__(
         self,
-        doc_client: MCPClient,
+        doc_client: DocumentClient,
         clients: dict[str, MCPClient],
         claude_service: Claude,
     ):
         super().__init__(clients=clients, claude_service=claude_service)
 
-        self.doc_client: MCPClient = doc_client
+        self.doc_client: DocumentClient = doc_client
 
     async def list_prompts(self) -> list[Prompt]:
         return await self.doc_client.list_prompts()
 
     async def list_docs_ids(self) -> list[str]:
-        return await self.doc_client.read_resource("docs://documents")
+        document_ids = await self.doc_client.read_resource("docs://documents")
+        if not isinstance(document_ids, list):
+            raise TypeError("The docs://documents resource must return a list.")
+        return [str(document_id) for document_id in document_ids]
 
     async def get_doc_content(self, doc_id: str) -> str:
-        return await self.doc_client.read_resource(f"docs://documents/{doc_id}")
+        content = await self.doc_client.read_resource(f"docs://documents/{doc_id}")
+        if not isinstance(content, str):
+            raise TypeError(f"Document resource '{doc_id}' must return text.")
+        return content
 
     async def get_prompt(
         self, command: str, doc_id: str
@@ -33,7 +53,11 @@ class CliChat(Chat):
         return await self.doc_client.get_prompt(command, {"doc_id": doc_id})
 
     async def _extract_resources(self, query: str) -> str:
-        mentions = [word[1:] for word in query.split() if word.startswith("@")]
+        mentions = {
+            word[1:].strip(string.punctuation)
+            for word in query.split()
+            if word.startswith("@")
+        }
 
         doc_ids = await self.list_docs_ids()
         mentioned_docs: list[Tuple[str, str]] = []
@@ -53,7 +77,12 @@ class CliChat(Chat):
             return False
 
         words = query.split()
-        command = words[0].replace("/", "")
+        if len(words) != 2:
+            raise ValueError("Use commands in the form /<command> <document_id>." )
+
+        command = words[0][1:]
+        if not command:
+            raise ValueError("A command name is required after '/'.")
 
         messages = await self.doc_client.get_prompt(
             command, {"doc_id": words[1]}
@@ -92,7 +121,9 @@ class CliChat(Chat):
 def convert_prompt_message_to_message_param(
     prompt_message: "PromptMessage",
 ) -> MessageParam:
-    role = "user" if prompt_message.role == "user" else "assistant"
+    role: Literal["user", "assistant"] = (
+        "user" if prompt_message.role == "user" else "assistant"
+    )
 
     content = prompt_message.content
 
