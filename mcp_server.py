@@ -1,15 +1,19 @@
 """MCP server that exposes sample project documents."""
 
 import json
+from pathlib import Path
 
+from docx import Document as DocxDocument
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.prompts import base
 from pydantic import Field
+from pypdf import PdfReader
 
-mcp = FastMCP("DocumentMCP", log_level="ERROR")
+PROJECT_ROOT = Path(__file__).resolve().parent
+DOCUMENTS_DIR = PROJECT_ROOT / "documents"
+SUPPORTED_EXTENSIONS = {".md", ".txt", ".pdf", ".docx"}
 
-
-docs = {
+DEFAULT_DOCS = {
     "deposition.md": "This deposition covers the testimony of Angela Smith, P.E.",
     "report.pdf": "The report details the state of a 20m condenser tower.",
     "financials.docx": "These financials outline the project's budget and expenditures.",
@@ -17,6 +21,42 @@ docs = {
     "plan.md": "The plan outlines the steps for the project's implementation.",
     "spec.txt": "These specifications define the technical requirements for the equipment.",
 }
+
+
+def _read_document_file(path: Path) -> str:
+    """Extract text from a supported Markdown, text, PDF, or DOCX file."""
+    if path.suffix.lower() in {".md", ".txt"}:
+        return path.read_text(encoding="utf-8")
+
+    if path.suffix.lower() == ".pdf":
+        reader = PdfReader(str(path))
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
+
+    if path.suffix.lower() == ".docx":
+        document = DocxDocument(str(path))
+        return "\n".join(paragraph.text for paragraph in document.paragraphs)
+
+    raise ValueError(f"Unsupported document type: {path.suffix}")
+
+
+def load_documents() -> dict[str, str]:
+    """Load files from documents/ and retain samples when no files are present."""
+    DOCUMENTS_DIR.mkdir(parents=True, exist_ok=True)
+    loaded_documents = dict(DEFAULT_DOCS)
+
+    for path in sorted(DOCUMENTS_DIR.iterdir()):
+        if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+            continue
+        try:
+            loaded_documents[path.name] = _read_document_file(path)
+        except Exception as exc:
+            raise RuntimeError(f"Could not load document '{path.name}': {exc}") from exc
+
+    return loaded_documents
+
+
+mcp = FastMCP("DocumentMCP", log_level="ERROR")
+docs = load_documents()
 
 @mcp.tool(
     name="read_document",
